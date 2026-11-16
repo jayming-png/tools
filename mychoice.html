@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>今晚吃什麼?轉轉看!</title>
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#fff6e0; --ink:#3b2a1a; --card:#ffffff; --accent:#e8553d; --muted:#7a6650;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#2a1f16;--ink:#fff1d6;--card:#3a2b1e;--accent:#ff7a5c;--muted:#cdb591;color-scheme:dark;}
+}
+:root[data-theme="dark"]{--bg:#2a1f16;--ink:#fff1d6;--card:#3a2b1e;--accent:#ff7a5c;--muted:#cdb591;color-scheme:dark;}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;min-height:100%;display:flex;flex-direction:column;align-items:center;padding:20px 16px 32px}
+h1{font-size:clamp(26px,6vw,36px);margin:8px 0 4px;text-align:center;letter-spacing:.04em}
+p.sub{margin:0 0 18px;color:var(--muted);text-align:center}
+.stage{position:relative;width:min(88vw,420px);aspect-ratio:1}
+canvas{width:100%;height:100%;display:block;border-radius:50%;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.pointer{position:absolute;top:-10px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:16px solid transparent;border-right:16px solid transparent;border-top:34px solid var(--ink);z-index:2;filter:drop-shadow(0 2px 2px rgba(0,0,0,.3))}
+.hub{position:absolute;top:50%;left:50%;width:26%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;border:4px solid var(--ink);background:var(--accent);color:#fff;font-size:clamp(16px,4.5vw,22px);font-weight:700;cursor:pointer;z-index:2;font-family:inherit}
+.hub:disabled{opacity:.7;cursor:default}
+.hub:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.result{margin-top:22px;width:min(92vw,420px);background:var(--card);border-radius:18px;padding:18px 20px;text-align:center;min-height:128px;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.result .dish{font-size:clamp(26px,7vw,34px);font-weight:800;margin:0 0 8px}
+.result .msg{margin:0;font-size:clamp(16px,4.2vw,19px);line-height:1.6;color:var(--muted)}
+.hint{margin-top:14px;font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<h1>今晚吃什麼?</h1>
+<p class="sub">按下「轉」,讓轉盤幫你決定!</p>
+<div class="stage">
+  <div class="pointer" aria-hidden="true"></div>
+  <canvas id="wheel" width="840" height="840" role="img" aria-label="晚餐轉盤"></canvas>
+  <button class="hub" id="spin" type="button">轉!</button>
+</div>
+<div class="result" aria-live="polite">
+  <p class="dish" id="dish">準備好了嗎?</p>
+  <p class="msg" id="msg">不用煩惱,交給轉盤吧!</p>
+</div>
+<div class="hint" id="count"></div>
+<script>
+const items=[
+ {n:"🍜 湯麵",c:"#e8553d",m:"今天辛苦啦,來碗熱呼呼的麵,暖心又暖胃!"},
+ {n:"🍛 咖哩飯",c:"#f4a62a",m:"選擇不困難,你今天已經很棒了!"},
+ {n:"🥟 水餃",c:"#6bb36b",m:"包起來的都是滿滿的愛,吃飽才有力氣!"},
+ {n:"🍚 滷肉飯",c:"#b9703c",m:"台灣人的靈魂美食,吃完心情會變好喔!"},
+ {n:"🍝 義大利麵",c:"#d9486f",m:"吃得開心,就是今天最大的成功!"},
+ {n:"🍲 火鍋",c:"#c0392b",m:"全家圍著一起煮,幸福就是這麼簡單!"},
+ {n:"🍳 蛋炒飯",c:"#e5b92f",m:"簡單的美味最迷人,你的好運正在升級!"},
+ {n:"🍕 披薩",c:"#e07a2f",m:"你超會選的!今晚一定美味滿分!"},
+ {n:"🍱 便當",c:"#3f9bb0",m:"營養均衡的你,最棒了,明天也要加油!"},
+ {n:"🥣 廣東粥",c:"#8a5fb8",m:"暖呼呼的一碗粥,慢慢吃,今天的你值得被好好照顧!"}
+];
+const cv=document.getElementById("wheel"),ctx=cv.getContext("2d");
+const S=cv.width,R=S/2,N=items.length,A=2*Math.PI/N;
+let rot=0,spinning=false,spins=0;
+function draw(){
+  ctx.clearRect(0,0,S,S);
+  ctx.save();ctx.translate(R,R);ctx.rotate(rot);
+  for(let i=0;i<N;i++){
+    ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,R-6,i*A,(i+1)*A);ctx.closePath();
+    ctx.fillStyle=items[i].c;ctx.fill();
+    ctx.lineWidth=4;ctx.strokeStyle="#fff";ctx.stroke();
+    ctx.save();ctx.rotate(i*A+A/2);ctx.textAlign="right";ctx.textBaseline="middle";
+    ctx.fillStyle="#fff";ctx.font="700 38px 'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif";
+    ctx.shadowColor="rgba(0,0,0,.35)";ctx.shadowBlur=4;
+    ctx.fillText(items[i].n,R-40,0);ctx.restore();
+  }
+  ctx.restore();
+}
+function ease(t){return 1-Math.pow(1-t,4)}
+function spin(){
+  if(spinning)return;spinning=true;
+  const btn=document.getElementById("spin");btn.disabled=true;
+  document.getElementById("dish").textContent="轉轉轉……";
+  document.getElementById("msg").textContent="讓子彈飛一會兒,好運正在靠近!";
+  const start=rot,extra=(5+Math.random()*3)*2*Math.PI+Math.random()*2*Math.PI;
+  const dur=4200,t0=performance.now();
+  (function f(now){
+    const t=Math.min((now-t0)/dur,1);
+    rot=start+extra*ease(t);draw();
+    if(t<1){requestAnimationFrame(f);return}
+    // pointer at top (-90deg): find segment under it
+    const ang=((-Math.PI/2-rot)%(2*Math.PI)+2*Math.PI)%(2*Math.PI);
+    const it=items[Math.floor(ang/A)%N];
+    spinning=false;btn.disabled=false;spins++;
+    document.getElementById("dish").textContent="今晚吃:"+it.n;
+    document.getElementById("msg").textContent=it.m;
+    document.getElementById("count").textContent="已轉 "+spins+" 次,不喜歡可以再轉一次喔!";
+  })(t0);
+}
+document.getElementById("spin").addEventListener("click",spin);
+draw();
+</script>
+</body>
+</html>
